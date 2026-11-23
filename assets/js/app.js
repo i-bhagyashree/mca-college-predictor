@@ -277,6 +277,51 @@
     return scaleCache[k];
   }
 
+  /* How sought-after a college is (its "demand"), the same for every student. For each year, the
+     UR open-seat Round 1 closing rank is divided by that year's last rank (so 0.2 = filled by the top
+     20% of the list, 1.0 = took students up to the end of the list); the score is the median of the
+     college's latest 5 years. The median keeps one odd year (e.g. a single seat allotted early) from
+     pushing a weak college to the top. Colleges without UR open seats fall back to their widest pool.
+     Lower score = better college; demandRank 1 = most sought-after. */
+  const demand = {};
+  (function buildDemand() {
+    const per = {};
+    for (const [c, h] of Object.entries(headline))
+      for (const [y, cl] of Object.entries(h.byYear)) (per[c] ??= {})[y] = cl / (scaleOf(+y, "R1") || cl);
+    for (const r of rows) {
+      if (r.r !== "R1" || headline[r.c] || r.cv || !(r.k === "X" || r.k == null)) continue;
+      const s = scaleOf(r.y, "R1") || r.cl, v = r.cl / s, b = (per[r.c] ??= {});
+      b[r.y] = Math.max(b[r.y] ?? 0, v);
+    }
+    for (const [c, by] of Object.entries(per)) {
+      const v = Object.entries(by).sort((a, b) => b[0] - a[0]).slice(0, 5).map((e) => e[1]).sort((a, b) => a - b);
+      const mid = v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2;
+      demand[c] = { score: Math.min(1, mid), years: v.length };
+    }
+    Object.keys(demand).sort((a, b) => demand[a].score - demand[b].score || a.localeCompare(b))
+      .forEach((c, i) => { demand[c].rank = i + 1; });
+  })();
+  const DEMAND_N = Object.keys(demand).length;
+  const demandScore = (c) => demand[c]?.score ?? 2;           // no cut-off data at all → last
+  /* "Good colleges for my rank" (shared by the Rank Predictor and the ML page): a college is hidden
+     when it usually fills with ranks far below yours (demand score more than 0.35 after your own
+     position in the list). At least the 8 best colleges you can get are always kept. */
+  const GETTABLE = new Set(["safe", "likely", "open"]);
+  function levelKeep(list, rank, lastRank) {
+    const pos = rank != null && lastRank ? Math.min(1, rank / lastRank) : 1;
+    const keep = new Set(list.filter((r) => demandScore(r.c) <= pos + 0.35).map((r) => r.c));
+    const best = list.filter((r) => GETTABLE.has(r.band)).sort((a, b) => demandScore(a.c) - demandScore(b.c));
+    let n = best.filter((x) => keep.has(x.c)).length;
+    for (const r of best) { if (n >= 8) break; if (!keep.has(r.c)) { keep.add(r.c); n++; } }
+    return keep;
+  }
+  /* Government side (government, aided, autonomous, university owned) vs private side (private, self-financing). */
+  const sector = (t) => {
+    const u = (t || "").toUpperCase();
+    if (!u) return "";
+    return u.includes("PRIVATE") || u.includes("SELF FINANCING") ? "pvt" : "gov";
+  };
+
   /* Seat eligibility, following the MP-DTE admission rules 2026-27
      (assets: data/raw/rules/2026-27__admission-rules.pdf):
        §8.1  SC/ST/OBC reservation is for MP domicile only; §10.3 EWS likewise.
@@ -668,6 +713,7 @@
       const ry = ctx.mode === "ml" ? +Object.keys(F.scale_by_year).at(-1) : ctx.years[0];
       const rr = ctx.mode === "ml" ? "R1" : ctx.rd;
       const lastRank = ctx.mode === "ml" ? F.scale_assumed : scaleOf(ry, rr);
+      ctx.level = levelSet(me, lastRank);
       const catNote = me.mp && me.cat !== "UR"
         ? `Your rank is the same in every category. You are compared with both <b>UR</b> and <b>${esc(me.cat)}</b> seats, and the better one is shown ("Pool" on each card).`
         : me.mp ? ""
@@ -704,15 +750,29 @@
             ${["all", "safe", "likely", "reach", "unlikely", "open"].map((b) => `<button class="tab" type="button" role="tab" data-band="${b}" aria-selected="${b === filter}">${b === "all" ? "All" : BANDS[b].label}<span class="count">${counts[b]}</span></button>`).join("")}
           </div>
           <div class="right">
+            <select class="select" data-role="level" aria-label="Which colleges">
+              <option value="level">Good colleges for my rank</option>
+              <option value="all">All colleges</option>
+            </select>
+            <select class="select" data-role="pref" aria-label="College preference">
+              <option value="">Govt + private</option>
+              <option value="gov-first">Government first</option>
+              <option value="pvt-first">Private first</option>
+              <option value="gov">Government only</option>
+              <option value="pvt">Private only</option>
+            </select>
             <select class="select" data-role="city" aria-label="City"><option value="">All cities</option>${cities.map((c) => `<option>${esc(c)}</option>`).join("")}</select>
             <select class="select" data-role="sort" aria-label="Sort">
-              <option value="chance">Best colleges you can get</option>
-              <option value="closing">Most competitive first</option>
-              ${ctx.mode === "ml" ? `<option value="seat">Highest seat chance</option><option value="change">Biggest change from last year</option>` : ""}
-              <option value="name">Name</option>
+              <option value="chance">Sort: Best colleges I can get</option>
+              <option value="safe">Sort: Surest seat first</option>
+              <option value="closing">Sort: Top colleges first (any chance)</option>
+              ${ctx.mode === "ml" ? `<option value="seat">Sort: Highest seat chance</option><option value="change">Sort: Biggest change from last year</option>` : ""}
+              <option value="name">Sort: Name (A–Z)</option>
             </select>
           </div>
         </div>${trendRow}
+        <p class="sort-hint muted" data-role="sort-hint"></p>
+        <p class="level-note" data-role="level-note" hidden></p>
         <div class="result-list${ineligible ? " dimmed" : ""}" data-role="list"></div>`;
       const tr = out.querySelector('[data-role="trend"]');
       if (tr) tr.addEventListener("click", (e) => {
@@ -731,6 +791,12 @@
         drawList(me);
       });
       out.querySelector('[data-role="city"]').addEventListener("change", () => { shown = PAGE; drawList(me); });
+      out.querySelector('[data-role="pref"]').addEventListener("change", () => { shown = PAGE; drawList(me); });
+      out.querySelector('[data-role="level"]').addEventListener("change", () => { shown = PAGE; drawList(me); });
+      out.querySelector('[data-role="level-note"]').addEventListener("click", (e) => {
+        if (!e.target.closest("[data-show-all]")) return;
+        out.querySelector('[data-role="level"]').value = "all"; shown = PAGE; drawList(me);
+      });
       out.querySelector('[data-role="sort"]').addEventListener("change", () => { shown = PAGE; drawList(me); });
       drawList(me);
     }
@@ -783,24 +849,56 @@
       </div>`;
     }
 
+    /* "Good colleges for my rank": a college is hidden when it usually fills with ranks far below yours
+       (its demand score, as a share of the merit list, is more than 0.35 after your own position), so a
+       90% student is not shown colleges that almost anyone gets (whatever their label). At least the 8 best colleges you can get are always kept. */
+    const levelSet = (me, lastRank) => levelKeep(results, me.rank, lastRank);
+
     function drawList(me) {
       ctx.rank = me.rank; ctx.pct = me.pct;
       const city = out.querySelector('[data-role="city"]').value, sort = out.querySelector('[data-role="sort"]').value;
+      const pref = out.querySelector('[data-role="pref"]').value;
       /* "Best colleges you can get": every college with a seat for you (well within, within or open seats)
-         comes first, the most sought-after college on top. How sought-after a college is comes from its
-         UR closing rank, the same for every student, so a reserved-category student sees SGSITS on top
-         when its SC/ST/OBC seats were open, instead of it being pushed down to the open-seat group. */
+         comes first, then borderline, then outside; inside each group the most sought-after college is on
+         top (demand score, the same for every student), so good colleges come first and weak ones last.
+         "Most competitive first": all colleges by demand alone, whatever your chance.
+         College preference: "Government first" / "Private first" moves that side up before the other
+         sorting; "... only" hides the other side. */
       const order = { safe: 0, likely: 0, open: 0, reach: 1, unlikely: 2 };
-      const fame = (p) => (headline[p.c] ? headline[p.c].closing : p.cl);
-      const list = results
+      const sure = { safe: 0, likely: 1, open: 2, reach: 3, unlikely: 4 };
+      const SORT_HINT = {
+        chance: "Colleges where you got a seat come first, the best college on top; then borderline, then outside.",
+        safe: "Your safest seats first (well within → within → open seats → borderline → outside); the best college first inside each group.",
+        closing: "All colleges from the most sought-after to the least, whatever your chance. Good for seeing where the top colleges stand.",
+        name: "Alphabetical, to find a college quickly.",
+        seat: "Highest forecast seat chance first.",
+        change: "Colleges whose forecast cut-off moved most from last year first.",
+      };
+      const sec = (p) => sector(college[p.c].type);
+      const prefKey = (p) => pref === "gov-first" ? (sec(p) === "gov" ? 0 : 1) : pref === "pvt-first" ? (sec(p) === "pvt" ? 0 : 1) : 0;
+      const byDemand = (a, b) => demandScore(a.c) - demandScore(b.c) || a.cl - b.cl;
+      const lvl = out.querySelector('[data-role="level"]').value === "level" ? ctx.level : null;
+      const pool = lvl ? results.filter((r) => lvl.has(r.c)) : results;
+      // tab counts follow the level choice
+      out.querySelectorAll('[data-role="bands"] [data-band]').forEach((t) => {
+        t.querySelector(".count").textContent = pool.filter((r) => t.dataset.band === "all" || r.band === t.dataset.band).length;
+      });
+      const hidden = results.length - pool.length, note = out.querySelector('[data-role="level-note"]');
+      note.hidden = !lvl || !hidden;
+      if (lvl && hidden) note.innerHTML = `Showing the <b>${pool.length}</b> best colleges for your rank. <b>${hidden}</b> weaker colleges that admit much lower ranks than yours are hidden. <button type="button" class="linklike" data-show-all>Show all colleges</button>`;
+      const list = pool
         .filter((r) => filter === "all" || r.band === filter)
         .filter((r) => !city || college[r.c].city === city)
+        .filter((r) => pref !== "gov" && pref !== "pvt" || sec(r) === pref)
         .filter((r) => trend === "all" || r.trend === trend)
-        .sort(sort === "seat" ? (a, b) => (b.band === "open" ? 100 : b.chance) - (a.band === "open" ? 100 : a.chance) || a.cl - b.cl
-          : sort === "change" ? (a, b) => Math.abs(b.cl - b.lastAdj) - Math.abs(a.cl - a.lastAdj)
-          : sort === "name" ? (a, b) => college[a.c].name.localeCompare(college[b.c].name)
-          : sort === "closing" ? (a, b) => a.cl - b.cl
-          : (a, b) => order[a.band] - order[b.band] || fame(a) - fame(b) || a.cl - b.cl);
+        .sort((a, b) => prefKey(a) - prefKey(b) || (
+          sort === "seat" ? (b.band === "open" ? 100 : b.chance) - (a.band === "open" ? 100 : a.chance) || byDemand(a, b)
+          : sort === "change" ? Math.abs(b.cl - b.lastAdj) - Math.abs(a.cl - a.lastAdj)
+          : sort === "name" ? college[a.c].name.localeCompare(college[b.c].name)
+          : sort === "closing" ? byDemand(a, b)
+          : sort === "safe" ? sure[a.band] - sure[b.band] || byDemand(a, b)
+          : order[a.band] - order[b.band] || byDemand(a, b)));
+      out.querySelector('[data-role="sort-hint"]').textContent = SORT_HINT[sort] || "";
       const total = list.length;
       const box = out.querySelector('[data-role="list"]');
       box.innerHTML = total ? list.slice(0, shown).map((p) => {
@@ -818,7 +916,7 @@
         return `<div class="result" data-open="${esc(p.c)}">
           <div>
             <h3><button type="button" class="r-name" data-open="${esc(p.c)}">${esc(c.name)}</button></h3>
-            <div class="meta"><span>${esc(c.city ?? "–")}</span><span>Pool: ${esc(poolLabel(p))}${p.d ? " · " + esc(p.d) : ""}</span>${extra}${fee}</div>
+            <div class="meta"><span>${esc(c.city ?? "–")}</span>${sector(c.type) ? `<span class="sector ${sector(c.type)}">${sector(c.type) === "gov" ? "Government" : "Private"}</span>` : ""}${demand[p.c] ? `<span title="How sought-after this college is among ${DEMAND_N} colleges: median of its last ${demand[p.c].years} year(s) of Round 1 UR closing ranks, as a share of each year's last rank. 1 = filled by the best ranks.">Demand #${demand[p.c].rank} of ${DEMAND_N}</span>` : ""}<span>Pool: ${esc(poolLabel(p))}${p.d ? " · " + esc(p.d) : ""}</span>${extra}${fee}</div>
           </div>
           <div class="ranks">${ranks}${badge(p.band)}${addBtn(p.c)}${p.lastBand && p.lastBand !== p.band ? `<span class="was" title="Label from last year's actual cut-off (Rank Predictor)">Last year: ${BANDS[p.lastBand].label}</span>` : ""}</div>
           ${explain(p, ctx)}
@@ -1003,7 +1101,7 @@
       .filter((c) => !itype || typeGroup(c.type) === itype)
       .filter((c) => !cityFilter || c.city === cityFilter)
       .filter((c) => !q || (c.name + " " + (c.city ?? "") + " " + c.names_seen.join(" ")).toLowerCase().includes(q))
-      .sort(sort === "closing" ? (a, b) => (headline[a.college_id]?.closing ?? 1e9) - (headline[b.college_id]?.closing ?? 1e9)
+      .sort(sort === "closing" ? (a, b) => demandScore(a.college_id) - demandScore(b.college_id)
         : sort === "intake" ? (a, b) => (b.intake_2026 ?? -1) - (a.intake_2026 ?? -1)
         // AFRC fees are per semester; DTE fees don't state a period, so they are not mixed:
         // colleges with an AFRC fee come first (cheapest first), then the DTE-fee colleges.
@@ -1649,24 +1747,72 @@
       const y0 = yearsFor("R1")[0];
       const byMl = new Map(historical({ ...base, rank: ml }, "R1", String(y0)).list.map((p) => [p.c, p]));
       const byRp = new Map(historical({ ...base, rank: rpRank }, "R1", String(y0)).list.map((p) => [p.c, p]));
-      const seat = (b) => b === "safe" || b === "likely" || b === "open";
-      const ids = [...byRp.keys()].sort((x, y) => byRp.get(x).cl - byRp.get(y).cl);
+      const seat = (b) => GETTABLE.has(b);
+      const ids = [...byRp.keys()];
       const nMl = ids.filter((c) => seat(byMl.get(c).band)).length, nRp = ids.filter((c) => seat(byRp.get(c).band)).length;
       const diff = ids.filter((c) => byMl.get(c).band !== byRp.get(c).band).length;
+      // uncertainty of the ML rank: 90% of its errors on last year's lists were within this many ranks
+      const p90 = Math.round(Math.max(...MLR.last_year.map((x) => x.ml_p90)));
+      const mlLo = Math.max(1, ml - p90), mlHi = ml + p90, last = scaleOf(y0, "R1");
+      const keep = levelKeep([...byMl.values()], ml, last);
+      const cities = [...new Set(ids.map((c) => college[c].city).filter(Boolean))].sort();
+      mlState = { byMl, byRp, ids, keep, ml, mlLo, mlHi };
       out.innerHTML = `<div class="mlr-res">
           <div class="main"><span>ML model</span><b>~${fmt(ml)}</b></div>
+          <div><span>Likely ML range (90%)</span><b>${fmt(mlLo)}–${fmt(mlHi)}</b></div>
           <div><span>Rank Predictor (official list)</span><b>${real.below ? `after ${fmt(S)}` : fmt(rpRank)}</b></div>
           <div><span>Difference</span><b>${real.below ? "–" : `${fmt(Math.abs(ml - rpRank))} ranks`}</b></div>
         </div>
-        <p class="fine">Both on the ${meritName(Lr1)} merit list (${fmt(S)} candidates). The Rank Predictor's rank is the real rank printed in that list.${pct < 50 ? " Below 50% you are not eligible for MCA (45% for MP SC/ST/OBC)." : ""}</p>
-        <h4 class="mla-h">Colleges for each rank (${y0} ${ROUND.R1} closing ranks)</h4>
+        <p class="fine">Both on the ${meritName(Lr1)} merit list (${fmt(S)} candidates). The Rank Predictor's rank is the real rank printed in that list. On last year's lists 90% of the ML model's ranks were within ${fmt(p90)} of the real rank, hence the likely range.${pct < 50 ? " Below 50% you are not eligible for MCA (45% for MP SC/ST/OBC)." : ""}</p>
+        <h4 class="mla-h">Colleges for your ML rank (${y0} ${ROUND.R1} closing ranks)</h4>
         <p class="summary">Within the cut-off or open seats: <b>${nMl}</b> colleges with the ML rank, <b>${nRp}</b> with the real rank. The label is different at <b>${diff}</b> college${diff === 1 ? "" : "s"}${diff ? " (highlighted)" : ""}.</p>
-        <div class="table-wrap plain"><table class="merit-tbl mlr-cols">
-          <thead><tr><th>College</th><th class="num">Closing rank</th><th>With ML rank ~${fmt(ml)}</th><th>With real rank ${real.below ? `after ${fmt(S)}` : fmt(rpRank)}</th></tr></thead>
-          <tbody>${ids.map((c) => { const m = byMl.get(c), r = byRp.get(c);
-            return `<tr${m.band !== r.band ? ' class="hl"' : ""}><td class="wrap">${esc(college[c].name)}</td><td class="num">${fmt(r.cl)}</td><td>${badge(m.band)}</td><td>${badge(r.band)}</td></tr>`; }).join("")}</tbody>
-        </table></div>
-        <p class="fine">For your full college list with fees and seats, use the <a href="#/rank">Rank Predictor</a>.</p>`;
+        <div class="results-bar"><div class="right">
+          <select class="select" id="mlr-level" aria-label="Which colleges"><option value="level">Good colleges for my rank</option><option value="all">All colleges</option></select>
+          <select class="select" id="mlr-pref" aria-label="College preference"><option value="">Govt + private</option><option value="gov-first">Government first</option><option value="pvt-first">Private first</option><option value="gov">Government only</option><option value="pvt">Private only</option></select>
+          <select class="select" id="mlr-city" aria-label="City"><option value="">All cities</option>${cities.map((c) => `<option>${esc(c)}</option>`).join("")}</select>
+          <select class="select" id="mlr-sort" aria-label="Sort"><option value="chance">Sort: Best colleges I can get</option><option value="safe">Sort: Surest seat first</option><option value="closing">Sort: Top colleges first (any chance)</option><option value="name">Sort: Name (A–Z)</option></select>
+        </div></div>
+        <p class="level-note" id="mlr-note" hidden></p>
+        <div id="mlr-list"></div>
+        <p class="fine">Click a college for its fees, seats and ten years of cut-offs. <b>Sure</b> = you get the seat even if your real rank is at the worse end of the ML range. For the exact list from the official merit list, use the <a href="#/rank">Rank Predictor</a>.</p>`;
+      mlDraw();
+    });
+    let mlState = null;
+    const sure = (p, lo, hi) => p.band === "open" ? "Sure" : p.cl >= hi ? "Sure" : p.cl >= lo ? "Depends on real rank" : "Unlikely";
+    function mlDraw() {
+      if (!mlState) return;
+      const { byMl, byRp, ids, keep, mlLo, mlHi } = mlState;
+      const lvl = $("mlr-level").value === "level", pref = $("mlr-pref").value, city = $("mlr-city").value, sort = $("mlr-sort").value;
+      const order = { safe: 0, likely: 0, open: 0, reach: 1, unlikely: 2 }, sureO = { safe: 0, likely: 1, open: 2, reach: 3, unlikely: 4 };
+      const sec = (c) => sector(college[c].type);
+      const prefKey = (c) => pref === "gov-first" ? (sec(c) === "gov" ? 0 : 1) : pref === "pvt-first" ? (sec(c) === "pvt" ? 0 : 1) : 0;
+      const byDemand = (a, b) => demandScore(a) - demandScore(b) || byMl.get(a).cl - byMl.get(b).cl;
+      const pool = ids.filter((c) => !lvl || keep.has(c));
+      const list = pool
+        .filter((c) => !city || college[c].city === city)
+        .filter((c) => pref !== "gov" && pref !== "pvt" || sec(c) === pref)
+        .sort((a, b) => prefKey(a) - prefKey(b) || (
+          sort === "name" ? college[a].name.localeCompare(college[b].name)
+          : sort === "closing" ? byDemand(a, b)
+          : sort === "safe" ? sureO[byMl.get(a).band] - sureO[byMl.get(b).band] || byDemand(a, b)
+          : order[byMl.get(a).band] - order[byMl.get(b).band] || byDemand(a, b)));
+      const hidden = ids.length - pool.length, note = $("mlr-note");
+      note.hidden = !lvl || !hidden;
+      if (lvl && hidden) note.innerHTML = `Showing the <b>${pool.length}</b> best colleges for your rank. <b>${hidden}</b> weaker colleges that admit much lower ranks than yours are hidden. <button type="button" class="linklike" data-mlr-all>Show all colleges</button>`;
+      $("mlr-list").innerHTML = list.length ? `<div class="table-wrap plain"><table class="merit-tbl mlr-cols">
+          <thead><tr><th>College</th><th class="num">Closing rank</th><th>With ML rank</th><th>ML range</th><th>With real rank</th><th></th></tr></thead>
+          <tbody>${list.map((c) => { const m = byMl.get(c), r = byRp.get(c), k = sec(c), sr = sure(m, mlLo, mlHi);
+            return `<tr${m.band !== r.band ? ' class="hl"' : ""}><td class="wrap"><button type="button" class="r-name" data-open="${esc(c)}">${esc(college[c].name)}</button>
+              <div class="mlr-meta">${esc(college[c].city ?? "")}${k ? ` · <span class="sector ${k}">${k === "gov" ? "Government" : "Private"}</span>` : ""}${demand[c] ? ` · Demand #${demand[c].rank} of ${DEMAND_N}` : ""} · ${esc(poolLabel(m))}</div></td>
+              <td class="num">${fmt(m.cl)}</td><td>${badge(m.band)}</td><td><span class="mlr-sure ${sr === "Sure" ? "ok" : sr === "Unlikely" ? "no" : "mid"}">${sr}</span></td><td>${badge(r.band)}</td><td>${addBtn(c)}</td></tr>`; }).join("")}</tbody>
+        </table></div>` : `<div class="empty">No colleges match these choices.</div>`;
+    }
+    box.addEventListener("change", (e) => { if (/^mlr-(level|pref|city|sort)$/.test(e.target.id)) mlDraw(); });
+    box.addEventListener("click", (e) => {
+      if (e.target.closest("[data-mlr-all]")) { $("mlr-level").value = "all"; mlDraw(); return; }
+      if (e.target.closest("[data-add]")) return;
+      const b = e.target.closest("#mlr-list [data-open]");
+      if (b) openCollege(b.dataset.open);
     });
   })();
 

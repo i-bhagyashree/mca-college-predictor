@@ -1304,3 +1304,17 @@ body > main { flex: 1 0 auto; }
 @media (max-width: 760px) { .mlr-form { grid-template-columns: 1fr 1fr; } .mlr-form .btn { grid-column: 1 / -1; } }
 .mlr-cols td .badge { white-space: nowrap; }
 .mla-why { margin: 18px 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); }
+
+/* Government / private label on predictor result cards */
+.result .meta .sector { font-weight: 600; }
+.result .meta .sector.gov { color: var(--safe, inherit); }
+.sort-hint { font-size: 13px; margin: -6px 0 12px; }
+.level-note { font-size: 13.5px; margin: 0 0 12px; padding: 8px 12px; border-radius: 8px; background: var(--surface-2); }
+.mlr-cols .r-name { font-weight: 600; text-align: left; }
+.mlr-meta { font-size: 12.5px; color: var(--text-muted); margin-top: 2px; }
+.mlr-meta .sector { font-weight: 600; }
+.mlr-meta .sector.gov { color: var(--safe); }
+.mlr-sure { font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.mlr-sure.ok { color: var(--safe); }
+.mlr-sure.mid { color: var(--reach); }
+.mlr-sure.no { color: var(--text-muted); }
