@@ -912,11 +912,11 @@
           : p.kind === "multi"
             ? `<div><span>Avg cut-off (adj.)</span><b>~${fmt(p.cl)}</b></div><div><span>Got a seat</span><b>${p.hits} of ${p.n} yrs</b></div>`
             : `<div><span>Opening</span><b>${fmt(p.o)}</b></div><div><span>Closing</span><b>${fmt(p.cl)}</b></div>`;
-        const extra = p.kind === "year" ? `<span>${p.n} seat${p.n === 1 ? "" : "s"} allotted</span>` : "";
+
         return `<div class="result" data-open="${esc(p.c)}">
           <div>
             <h3><button type="button" class="r-name" data-open="${esc(p.c)}">${esc(c.name)}</button></h3>
-            <div class="meta"><span>${esc(c.city ?? "–")}</span>${sector(c.type) ? `<span class="sector ${sector(c.type)}">${sector(c.type) === "gov" ? "Government" : "Private"}</span>` : ""}${demand[p.c] ? `<span title="How sought-after this college is among ${DEMAND_N} colleges: median of its last ${demand[p.c].years} year(s) of Round 1 UR closing ranks, as a share of each year's last rank. 1 = filled by the best ranks.">Demand #${demand[p.c].rank} of ${DEMAND_N}</span>` : ""}<span>Pool: ${esc(poolLabel(p))}${p.d ? " · " + esc(p.d) : ""}</span>${extra}${fee}</div>
+            <div class="meta"><span>${esc(c.city ?? "–")}</span>${sector(c.type) ? `<span class="sector ${sector(c.type)}">${sector(c.type) === "gov" ? "Government" : "Private"}</span>` : ""}${demand[p.c] ? `<span title="How sought-after this college is among ${DEMAND_N} colleges: median of its last ${demand[p.c].years} year(s) of Round 1 UR closing ranks, as a share of each year's last rank. 1 = filled by the best ranks.">Demand #${demand[p.c].rank} of ${DEMAND_N}</span>` : ""}<span>Pool: ${esc(poolLabel(p))}${p.d ? " · " + esc(p.d) : ""}</span>${fee}</div>
           </div>
           <div class="ranks">${ranks}${badge(p.band)}${addBtn(p.c)}${p.lastBand && p.lastBand !== p.band ? `<span class="was" title="Label from last year's actual cut-off (Rank Predictor)">Last year: ${BANDS[p.lastBand].label}</span>` : ""}</div>
           ${explain(p, ctx)}
