@@ -302,6 +302,14 @@
       .forEach((c, i) => { demand[c].rank = i + 1; });
   })();
   const DEMAND_N = Object.keys(demand).length;
+  /* Quality tier from the demand score: Top = filled by roughly the best 40% of the list,
+     Good = up to ~80%, Average = up to ~93%, Low demand = takes students to the end of the list. */
+  const TIERS = [[0.4, "top", "Top college"], [0.8, "good", "Good college"], [0.93, "avg", "Average college"], [Infinity, "low", "Low demand"]];
+  const tierOf = (c) => demand[c] ? TIERS.find((t) => demand[c].score <= t[0]) : null;
+  const tierTag = (c) => {
+    const t = tierOf(c);
+    return t ? `<span class="tier tier-${t[1]}" title="How sought-after this college is: #${demand[c].rank} of ${DEMAND_N}, from the median of its last ${demand[c].years} year(s) of Round 1 UR closing ranks as a share of each year's last rank.">${t[2]} · #${demand[c].rank}</span>` : "";
+  };
   const demandScore = (c) => demand[c]?.score ?? 2;           // no cut-off data at all → last
   /* "Good colleges for my rank" (shared by the Rank Predictor and the ML page): a college is hidden
      when it usually fills with ranks far below yours (demand score more than 0.35 after your own
@@ -762,6 +770,11 @@
               <option value="pvt">Private only</option>
             </select>
             <select class="select" data-role="city" aria-label="City"><option value="">All cities</option>${cities.map((c) => `<option>${esc(c)}</option>`).join("")}</select>
+            <select class="select" data-role="count" aria-label="How many colleges">
+              <option value="5">Top 5</option>
+              <option value="10" selected>Top 10</option>
+              <option value="all">Full list</option>
+            </select>
             <select class="select" data-role="sort" aria-label="Sort">
               <option value="chance">Sort: Best colleges I can get</option>
               <option value="safe">Sort: Surest seat first</option>
@@ -793,6 +806,7 @@
       out.querySelector('[data-role="city"]').addEventListener("change", () => { shown = PAGE; drawList(me); });
       out.querySelector('[data-role="pref"]').addEventListener("change", () => { shown = PAGE; drawList(me); });
       out.querySelector('[data-role="level"]').addEventListener("change", () => { shown = PAGE; drawList(me); });
+      out.querySelector('[data-role="count"]').addEventListener("change", () => { shown = PAGE; drawList(me); });
       out.querySelector('[data-role="level-note"]').addEventListener("click", (e) => {
         if (!e.target.closest("[data-show-all]")) return;
         out.querySelector('[data-role="level"]').value = "all"; shown = PAGE; drawList(me);
@@ -901,7 +915,9 @@
       out.querySelector('[data-role="sort-hint"]').textContent = SORT_HINT[sort] || "";
       const total = list.length;
       const box = out.querySelector('[data-role="list"]');
-      box.innerHTML = total ? list.slice(0, shown).map((p) => {
+      const cnt = out.querySelector('[data-role="count"]').value;
+      const upto = cnt === "all" ? shown : Math.min(+cnt, total);
+      box.innerHTML = total ? list.slice(0, upto).map((p) => {
         const c = college[p.c];
         const fill = p.kind === "multi" ? p.hits / p.n * 100 : Math.min(p.cl / me.rank, 1.6) / 1.6 * 100;
         const fee = (() => { const f = feeLabel(c, me.mp ? me.cat : "UR"); return f ? `<span title="${esc(f.title)}">Fee ${f.text}</span>` : ""; })();
@@ -916,7 +932,7 @@
         return `<div class="result" data-open="${esc(p.c)}">
           <div>
             <h3><button type="button" class="r-name" data-open="${esc(p.c)}">${esc(c.name)}</button></h3>
-            <div class="meta"><span>${esc(c.city ?? "–")}</span>${sector(c.type) ? `<span class="sector ${sector(c.type)}">${sector(c.type) === "gov" ? "Government" : "Private"}</span>` : ""}${demand[p.c] ? `<span title="How sought-after this college is among ${DEMAND_N} colleges: median of its last ${demand[p.c].years} year(s) of Round 1 UR closing ranks, as a share of each year's last rank. 1 = filled by the best ranks.">Demand #${demand[p.c].rank} of ${DEMAND_N}</span>` : ""}<span>Pool: ${esc(poolLabel(p))}${p.d ? " · " + esc(p.d) : ""}</span>${fee}</div>
+            <div class="meta"><span>${esc(c.city ?? "–")}</span>${sector(c.type) ? `<span class="sector ${sector(c.type)}">${sector(c.type) === "gov" ? "Government" : "Private"}</span>` : ""}${tierTag(p.c)}<span>Pool: ${esc(poolLabel(p))}${p.d ? " · " + esc(p.d) : ""}</span>${fee}</div>
           </div>
           <div class="ranks">${ranks}${badge(p.band)}${addBtn(p.c)}${p.lastBand && p.lastBand !== p.band ? `<span class="was" title="Label from last year's actual cut-off (Rank Predictor)">Last year: ${BANDS[p.lastBand].label}</span>` : ""}</div>
           ${explain(p, ctx)}
@@ -929,8 +945,11 @@
             </div>`;
           })() : `<div class="meter"><i class="${p.band}" style="width:${fill.toFixed(1)}%"></i></div>`}
         </div>`;
-      }).join("") + (total > shown ? `<button class="btn more" type="button" data-role="more">Show more (${total - shown} left)</button>` : "")
+      }).join("") + (cnt === "all" && total > shown ? `<button class="btn more" type="button" data-role="more">Show more (${total - shown} left)</button>`
+          : cnt !== "all" && total > upto ? `<button class="btn more" type="button" data-role="full">Showing top ${upto} of ${total} · See full list</button>` : "")
         : `<div class="empty">No colleges in this filter.</div>`;
+      const full = box.querySelector('[data-role="full"]');
+      if (full) full.addEventListener("click", () => { out.querySelector('[data-role="count"]').value = "all"; shown = PAGE; drawList(me); });
       const more = box.querySelector('[data-role="more"]');
       if (more) more.addEventListener("click", () => { shown += PAGE; drawList(me); });
     }
@@ -1770,6 +1789,7 @@
           <select class="select" id="mlr-level" aria-label="Which colleges"><option value="level">Good colleges for my rank</option><option value="all">All colleges</option></select>
           <select class="select" id="mlr-pref" aria-label="College preference"><option value="">Govt + private</option><option value="gov-first">Government first</option><option value="pvt-first">Private first</option><option value="gov">Government only</option><option value="pvt">Private only</option></select>
           <select class="select" id="mlr-city" aria-label="City"><option value="">All cities</option>${cities.map((c) => `<option>${esc(c)}</option>`).join("")}</select>
+          <select class="select" id="mlr-count" aria-label="How many colleges"><option value="5">Top 5</option><option value="10" selected>Top 10</option><option value="all">Full list</option></select>
           <select class="select" id="mlr-sort" aria-label="Sort"><option value="chance">Sort: Best colleges I can get</option><option value="safe">Sort: Surest seat first</option><option value="closing">Sort: Top colleges first (any chance)</option><option value="name">Sort: Name (A–Z)</option></select>
         </div></div>
         <p class="level-note" id="mlr-note" hidden></p>
@@ -1796,6 +1816,8 @@
           : sort === "closing" ? byDemand(a, b)
           : sort === "safe" ? sureO[byMl.get(a).band] - sureO[byMl.get(b).band] || byDemand(a, b)
           : order[byMl.get(a).band] - order[byMl.get(b).band] || byDemand(a, b)));
+      const cnt = $("mlr-count").value, total = list.length;
+      if (cnt !== "all") list.splice(+cnt);
       const hidden = ids.length - pool.length, note = $("mlr-note");
       note.hidden = !lvl || !hidden;
       if (lvl && hidden) note.innerHTML = `Showing the <b>${pool.length}</b> best colleges for your rank. <b>${hidden}</b> weaker colleges that admit much lower ranks than yours are hidden. <button type="button" class="linklike" data-mlr-all>Show all colleges</button>`;
@@ -1803,13 +1825,14 @@
           <thead><tr><th>College</th><th class="num">Closing rank</th><th>With ML rank</th><th>ML range</th><th>With real rank</th><th></th></tr></thead>
           <tbody>${list.map((c) => { const m = byMl.get(c), r = byRp.get(c), k = sec(c), sr = sure(m, mlLo, mlHi);
             return `<tr${m.band !== r.band ? ' class="hl"' : ""}><td class="wrap"><button type="button" class="r-name" data-open="${esc(c)}">${esc(college[c].name)}</button>
-              <div class="mlr-meta">${esc(college[c].city ?? "")}${k ? ` · <span class="sector ${k}">${k === "gov" ? "Government" : "Private"}</span>` : ""}${demand[c] ? ` · Demand #${demand[c].rank} of ${DEMAND_N}` : ""} · ${esc(poolLabel(m))}</div></td>
+              <div class="mlr-meta">${esc(college[c].city ?? "")}${k ? ` · <span class="sector ${k}">${k === "gov" ? "Government" : "Private"}</span>` : ""}${tierOf(c) ? ` · ${tierTag(c)}` : ""} · ${esc(poolLabel(m))}</div></td>
               <td class="num">${fmt(m.cl)}</td><td>${badge(m.band)}</td><td><span class="mlr-sure ${sr === "Sure" ? "ok" : sr === "Unlikely" ? "no" : "mid"}">${sr}</span></td><td>${badge(r.band)}</td><td>${addBtn(c)}</td></tr>`; }).join("")}</tbody>
-        </table></div>` : `<div class="empty">No colleges match these choices.</div>`;
+        </table></div>${total > list.length ? `<button class="btn more" type="button" data-mlr-full>Showing top ${list.length} of ${total} · See full list</button>` : ""}` : `<div class="empty">No colleges match these choices.</div>`;
     }
-    box.addEventListener("change", (e) => { if (/^mlr-(level|pref|city|sort)$/.test(e.target.id)) mlDraw(); });
+    box.addEventListener("change", (e) => { if (/^mlr-(level|pref|city|sort|count)$/.test(e.target.id)) mlDraw(); });
     box.addEventListener("click", (e) => {
       if (e.target.closest("[data-mlr-all]")) { $("mlr-level").value = "all"; mlDraw(); return; }
+      if (e.target.closest("[data-mlr-full]")) { $("mlr-count").value = "all"; mlDraw(); return; }
       if (e.target.closest("[data-add]")) return;
       const b = e.target.closest("#mlr-list [data-open]");
       if (b) openCollege(b.dataset.open);

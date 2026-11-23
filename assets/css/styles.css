@@ -1318,3 +1318,9 @@ body > main { flex: 1 0 auto; }
 .mlr-sure.ok { color: var(--safe); }
 .mlr-sure.mid { color: var(--reach); }
 .mlr-sure.no { color: var(--text-muted); }
+/* College quality tier (Top / Good / Average / Low demand) */
+.tier { font-weight: 600; font-size: 12px; padding: 1px 8px; border-radius: 99px; white-space: nowrap; }
+.tier-top { background: var(--safe-bg); color: var(--safe); }
+.tier-good { background: color-mix(in srgb, var(--safe) 8%, transparent); color: var(--text-primary); }
+.tier-avg { background: var(--surface-2); color: var(--text-secondary); }
+.tier-low { background: var(--surface-2); color: var(--text-muted); }
