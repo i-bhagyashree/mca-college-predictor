@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MCA College Predictor · Madhya Pradesh</title>
+<title>MP-DTE College Predictor · MCA, Madhya Pradesh</title>
 <meta name="description" content="Free MCA college predictor for Madhya Pradesh (MP-DTE counselling). Enter your graduation percentage to get your rank from the official MP-DTE merit list and see which MCA colleges you can get, with 10 years of cut-offs, fees and seats.">
 <link rel="canonical" href="https://i-bhagyashree.github.io/mca-college-predictor/">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="MCA College Predictor">
-<meta property="og:title" content="MCA College Predictor · Madhya Pradesh">
+<meta property="og:site_name" content="MP-DTE College Predictor">
+<meta property="og:title" content="MP-DTE College Predictor · MCA, Madhya Pradesh">
 <meta property="og:description" content="Enter your graduation % → get your MP-DTE MCA rank and the colleges you can get. Built from official merit lists and 10 years of cut-offs.">
 <meta property="og:url" content="https://i-bhagyashree.github.io/mca-college-predictor/">
 <meta property="og:image" content="https://i-bhagyashree.github.io/mca-college-predictor/assets/img/og-preview.jpg">
@@ -19,7 +19,7 @@
 <meta name="author" content="Bhagyashree Soni">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b1a33'/%3E%3Cpath d='M16 8 5 13l11 5 11-5z' fill='none' stroke='%2393c5fd' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M10 15.5V20c0 1.6 2.7 3 6 3s6-1.4 6-3v-4.5' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="preload" href="assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="assets/css/styles.css?v=20261123f">
+<link rel="stylesheet" href="assets/css/styles.css?v=20261209ui2">
 <script>
   // Apply the theme before first paint (avoids a flash).
   let t = "light";   // light by default; the toggle offers dark and "auto" (follow the system)
@@ -67,7 +67,7 @@
   <div class="container bar">
     <a class="brand" href="#/home">
       <span class="brand-mark"><svg class="ic"><use href="#i-cap"/></svg></span>
-      <span class="brand-text"><b>MCA College <strong>Predictor</strong></b><small>Madhya Pradesh · MP-DTE counselling</small></span>
+      <span class="brand-text"><b>MP-DTE College <strong>Predictor</strong></b><small>MCA · Madhya Pradesh counselling</small></span>
     </a>
     <nav class="nav" id="nav" aria-label="Main">
       <a href="#/home" data-page="home"><svg class="ic"><use href="#i-home"/></svg>Home</a>
@@ -95,17 +95,18 @@
         <div class="hero-copy">
           <span class="hero-pill"><span class="dot"></span><span>Counselling <span id="ov-session"></span> · Cut-offs <span id="year-range"></span></span></span>
           <h1>Know where your percentage <br class="br-lg"><em>can take you.</em></h1>
-          <p class="lead">Enter your graduation percentage. Your <b>rank is predicted from your percentage</b> using the official MP-DTE merit list, then compared with every college's real cut-off from 2017–2026.</p>
+          <p class="lead">Enter your graduation percentage. Your <b>rank is predicted two ways</b>: from the official MP-DTE merit list and by a <b>machine-learning model</b>, then compared with every college's real cut-off from 2017–2026.</p>
           <form class="quick-check" id="quick-form" novalidate autocomplete="off">
             <label for="quick-pct">Try it: your graduation percentage</label>
             <div class="qc-row">
               <span class="input-suffix"><input class="input" id="quick-pct" type="number" min="0" max="100" step="0.01" inputmode="decimal" placeholder="e.g. 72.50"><i>%</i></span>
               <button class="btn primary" type="submit"><svg class="ic"><use href="#i-search"/></svg>See my colleges</button>
             </div>
-            <small class="qc-out" id="quick-out" aria-live="polite">Percentage → rank from the official 2026 merit list.</small>
+            <div class="qc-out" id="quick-out" aria-live="polite">Type a percentage to see your <b>normal rank</b> and your <b>ML rank</b> at once.</div>
           </form>
           <div class="hero-actions">
             <a class="btn lg on-dark" href="#/rank"><svg class="ic"><use href="#i-list"/></svg>Rank Predictor</a>
+            <a class="btn lg on-dark ml-btn" href="#/ml"><svg class="ic"><use href="#i-cpu"/></svg>Try ML model</a>
             <a class="btn lg on-dark" href="#/planner"><svg class="ic"><use href="#i-bookmark"/></svg>Choice Planner</a>
           </div>
           <p class="hero-alt">Only need college details? <a href="#/colleges">Browse all colleges</a></p>
@@ -121,6 +122,7 @@
             <li><svg class="ic"><use href="#i-check"/></svg>No login</li>
             <li><svg class="ic"><use href="#i-check"/></svg>No personal data stored</li>
             <li><svg class="ic"><use href="#i-check"/></svg>Free, official data only</li>
+            <li><svg class="ic"><use href="#i-check"/></svg>ML prediction included</li>
           </ul>
         </div>
       </div>
@@ -135,9 +137,38 @@
       </div>
       <ol class="steps">
         <li><span class="step-n">1</span><h3>Enter your percentage</h3><p>Graduation percentage, category, gender and domicile.</p></li>
-        <li><span class="step-n">2</span><h3>Get your rank</h3><p>Your rank is predicted from your percentage using the official MP-DTE merit list.</p></li>
-        <li><span class="step-n">3</span><h3>See your colleges</h3><p>Your rank is compared with each college's real closing rank: Well within, Within, Borderline or Outside.</p></li>
+        <li><span class="step-n">2</span><h3>Get your rank</h3><p>Two predictions: the normal rank from the official MP-DTE merit list, and the ML rank from the machine-learning model.</p></li>
+        <li><span class="step-n">3</span><h3>See your colleges</h3><p>Your rank is compared with each college's real closing rank, and the ML model forecasts next year's closing rank.</p></li>
       </ol>
+    </div>
+
+    <div class="container section">
+      <div class="ml-band">
+        <div class="ml-copy">
+          <span class="kicker ml-kicker"><svg class="ic"><use href="#i-cpu"/></svg>Machine learning</span>
+          <h2>Prediction with machine learning</h2>
+          <p>Two scikit-learn models are trained on the official MP-DTE data. Their predictions are shown next to the normal prediction on every page.</p>
+          <div class="ml-models">
+            <div class="ml-model"><span class="mm-tag">Model 1</span><b>Isotonic regression</b><span>Percentage → your ML rank. Trained on <b id="hm-cand">–</b> candidates of the official merit lists.</span></div>
+            <div class="ml-model"><span class="mm-tag">Model 2</span><b>Gradient boosting</b><span>Forecasts every college's closing rank for <b id="hm-year">2027</b>, from <b id="hm-rows">–</b> past cut-offs.</span></div>
+          </div>
+          <div class="ml-facts">
+            <div><strong id="hm-models">7</strong><span>models trained and compared</span></div>
+            <div><strong id="hm-pools">–</strong><span>seat pools forecast</span></div>
+            <div><strong>10</strong><span>years of cut-offs (2017–2026)</span></div>
+          </div>
+        </div>
+        <form class="ml-demo" id="hm-form" novalidate autocomplete="off">
+          <b class="ml-demo-title">Try both predictions</b>
+          <label class="field"><span>Graduation percentage</span><span class="input-suffix"><input class="input" id="hm-pct" type="number" min="0" max="100" step="0.01" inputmode="decimal" placeholder="e.g. 78"><i>%</i></span></label>
+          <div class="ml-pair">
+            <div class="mp-ml"><span>ML prediction</span><b id="hm-ml">–</b><small>ML rank</small></div>
+            <div class="mp-rp"><span>Normal prediction</span><b id="hm-rp">–</b><small>merit-list rank</small></div>
+          </div>
+          <p class="ml-demo-note" id="hm-note">Both ranks are on the latest official merit list.</p>
+          <button class="btn primary ml-go" type="submit"><svg class="ic"><use href="#i-cpu"/></svg>See my colleges with ML</button>
+        </form>
+      </div>
     </div>
 
     <div class="container section">
@@ -145,7 +176,7 @@
         <span class="kicker">Tools</span>
         <h2>Everything for MCA counselling</h2>
       </div>
-      <div class="feature-grid four">
+      <div class="feature-grid five">
         <a class="feature f-indigo" href="#/rank">
           <span class="feature-icon"><svg class="ic"><use href="#i-list"/></svg></span>
           <h3>Rank Predictor</h3>
@@ -163,6 +194,12 @@
           <h3>Choice Planner</h3>
           <p>The percentage each college needed, college comparison, and your choice list to print.</p>
           <span class="feature-link">Plan your choices <svg class="ic"><use href="#i-arrow"/></svg></span>
+        </a>
+        <a class="feature f-ml" href="#/ml">
+          <span class="feature-icon"><svg class="ic"><use href="#i-cpu"/></svg></span>
+          <h3>ML Model</h3>
+          <p>Your rank and colleges predicted by machine learning, side by side with the normal prediction.</p>
+          <span class="feature-link">Try ML model <svg class="ic"><use href="#i-arrow"/></svg></span>
         </a>
         <a class="feature f-amber" href="#/rules">
           <span class="feature-icon"><svg class="ic"><use href="#i-book"/></svg></span>
@@ -254,7 +291,7 @@
       <div class="container">
         <span class="crumb">Machine learning</span>
         <h1>Try ML model</h1>
-        <p>An <b>ML model</b> trained on the <b>three official merit lists</b> (2025 R1, 2026 R1, 2026 R2) predicts the rank from the percentage. Compare it with the <b>Rank Predictor</b>.</p>
+        <p>An <b>ML model</b> trained on the <b>three official merit lists</b> (2025 R1, 2026 R1, 2026 R2) predicts your rank and colleges from the percentage, shown next to the normal prediction of the <b>Rank Predictor</b>.</p>
       </div>
     </div>
     <div id="mla-rank"><div class="container"><div id="mla-rank-body"></div></div></div>
@@ -490,7 +527,7 @@
       <div class="container">
         <span class="crumb">Project</span>
         <h1>About this Project</h1>
-        <p>Objective, methodology, data sources and technology behind the MCA College Predictor.</p>
+        <p>Objective, methodology, data sources and technology behind the MP-DTE College Predictor.</p>
       </div>
     </div>
     <div class="container about">
@@ -514,7 +551,7 @@
         <li><span class="n">2</span><div><h3>Extract</h3><p><code>pdfplumber</code> reads the tables from each PDF. The column headings are checked, so if a year's PDF has a different layout it is reported instead of being read wrongly.</p></div></li>
         <li><span class="n">3</span><div><h3>Clean &amp; match</h3><p>Each college name is matched to its official College ID across ten years, using exact names plus a checked list of other spellings. Categories are split into category, seat type and gender.</p></div></li>
         <li><span class="n">4</span><div><h3>Validate</h3><p>Automated checks: no missing serial numbers, opening ≤ closing rank, valid codes, unmatched names written to review files, and 44 unit tests.</p></div></li>
-        <li><span class="n">5</span><div><h3>Test ML</h3><p>Seven ML models (scikit-learn) were trained on the three merit lists of 2025 and 2026 to predict the rank from the percentage, and compared with the Rank Predictor on the same tests. On last year's lists the Rank Predictor is exact, so the site's results use it.</p></div></li>
+        <li><span class="n">5</span><div><h3>ML prediction</h3><p>Seven ML models (scikit-learn) were trained on the three merit lists of 2025 and 2026 to predict the rank from the percentage; the best, isotonic regression, gives the ML prediction. A gradient boosting model forecasts next year's closing ranks. Both ML predictions are shown next to the normal prediction.</p></div></li>
         <li><span class="n">6</span><div><h3>Publish</h3><p>A static website (HTML, CSS, JavaScript) on GitHub Pages loads the generated data file. Every cut-off shows the PDF and page it came from.</p></div></li>
       </ol>
 
@@ -584,7 +621,7 @@
 <footer class="footer">
   <div class="container footer-grid">
     <div>
-      <a class="brand" href="#/home"><span class="brand-mark"><svg class="ic"><use href="#i-cap"/></svg></span><span class="brand-text"><b>MCA College <strong>Predictor</strong></b><small>Madhya Pradesh · MP-DTE counselling</small></span></a>
+      <a class="brand" href="#/home"><span class="brand-mark"><svg class="ic"><use href="#i-cap"/></svg></span><span class="brand-text"><b>MP-DTE College <strong>Predictor</strong></b><small>MCA · Madhya Pradesh counselling</small></span></a>
       <p>An unofficial MCA college predictor built from official MP-DTE and AFRC data. Predictions are estimates, not guaranteed allotments: always check the official counselling lists.</p>
     </div>
     <div>
@@ -625,6 +662,6 @@
 </aside>
 
 <script src="assets/data/mca-data.js?v=20261123f"></script>
-<script src="assets/js/app.js?v=20261123f"></script>
+<script src="assets/js/app.js?v=20261209ui2"></script>
 </body>
 </html>

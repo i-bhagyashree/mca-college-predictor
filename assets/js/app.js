@@ -33,9 +33,9 @@
   const ROUND = { R1: "Round 1", R2: "Round 2", SP1: "Special round", SP2: "Special round 2" };
   /* ML forecast for next year (pipeline/predict_next_year.py); may be absent. */
   const F = window.MCA_DATA && window.MCA_DATA.forecast;
-  /* Project decision (Nov 2026): the ML forecast is NOT used for predictions anywhere on the site.
-     The year-by-year test showed it is not reliably better than last year's cut-off, so the ML page
-     shows that analysis instead (mlAnalysis below). Set to true to bring the ML forecast back. */
+  /* ML_ON brings the ML forecast into the Planner and college pages. The Rank Predictor always shows the
+     ML prediction next to the real cut-offs (attachMl below); the year-by-year test (ML page) showed it is
+     not reliably better than last year's cut-off, so it is shown as a second opinion, not instead. */
   const ML_ON = false;
   const MLF = ML_ON ? F : null;
   /* The ML rank model is compared with the Rank Predictor on the ML Analysis page. */
@@ -463,6 +463,29 @@
     return { list, label: `${F.target_year} Round 1 (ML forecast)`, years: [F.target_year] };
   }
 
+  /* ML prediction on the Rank Predictor: next to the real cut-offs, every college also gets the ML model's
+     forecast for next year (gradient boosting, pipeline/predict_next_year.py) and the student's rank from the
+     ML rank model (pipeline/ml_rank_from_percentage.py), so both predictions are seen side by side. */
+  function attachMl(list, me) {
+    if (!F || me.pct == null) return null;
+    const est = mlEst(me.pct), rank = Math.max(1, Math.round(est.pos * F.scale_assumed));
+    const mine = { ...me, rank };
+    const r = machineLearning(mine), byC = new Map(r.list.map((p) => [p.c, p]));
+    for (const p of list) {
+      const m = byC.get(p.c);
+      p.mlf = m ? { cl: m.cl, lo: m.lo, hi: m.hi, band: m.band, chance: m.chance } : null;
+    }
+    return { rank, lo: Math.max(1, Math.round(est.pos * F.scale_assumed * 0.85)), hi: Math.round(est.pos * F.scale_assumed * 1.15) };
+  }
+  /* one line on each Rank Predictor card: the ML forecast for this college */
+  function mlLine(p) {
+    const m = p.mlf;
+    if (!m) return "";
+    const ch = m.band === "open" ? "open seats forecast" : `seat chance <b class="${m.chance >= 70 ? "easier" : m.chance < 40 ? "harder" : ""}">${m.chance}%</b>`;
+    return `<div class="explain ml-line" title="ML forecast range ${fmt(m.lo)}–${fmt(m.hi)}"><span class="ex-tag ml">ML ${F.target_year}</span>
+      Predicted closing rank <b>~${fmt(m.cl)}</b> (likely ${fmt(m.lo)}–${fmt(m.hi)}) · ${ch} · ${BANDS[m.band].label}</div>`;
+  }
+
   /* "Your estimated rank" card: how the percentage was turned into a rank. */
   function rankCard(ctx) {
     const e = ctx.est;
@@ -481,9 +504,9 @@
       const rows = MERIT.map((l) => { const r = rankInList(l, e.pct), used = l === e.src;
         return `<tr${used ? ' class="hl"' : ""}><td>${meritName(l)}${used ? " <small>(used)</small>" : ""}</td><td class="num">${fmt(l.n)}</td><td class="num">${r.below ? `after ${fmt(l.n)}` : r.hi > r.lo ? `${fmt(r.lo)}–${fmt(r.hi)}` : fmt(r.rank)}</td><td class="num">${r.below ? "–" : `top ${Math.max(1, Math.round(100 * (r.rank - 1) / l.n))}%`}</td></tr>`; }).join("");
       return `<div class="rank-card">
-        <div class="rc-main"><span>Your rank from ${e.pct}%</span><b>${e.below ? "&gt; " : e.exact ? "" : "~"}${fmt(e.below ? S : e.rank)}</b><small>${e.below ? `after the last of ${fmt(S)}` : e.exact ? `${src} merit list` : `range ${fmt(e.lo)}–${fmt(e.hi)}`}</small></div>
+        <div class="rc-main"><span>Your rank from ${e.pct}%</span><b>${e.below ? "&gt; " : e.exact ? "" : "~"}${fmt(e.below ? S : e.rank)}</b><small>${e.below ? `after the last of ${fmt(S)}` : e.exact ? `${src} merit list` : `range ${fmt(e.lo)}–${fmt(e.hi)}`}</small>${ctx.ml ? `<small class="rc-ml" title="ML rank model × forecast ${F.target_year} list size (${fmt(F.scale_assumed)})">ML ${F.target_year}: <b>~${fmt(ctx.ml.rank)}</b></small>` : ""}</div>
         <div class="rc-text">
-          <p class="rc-lead">${lead} Below, this rank is compared with each college's closing rank (${esc(ctx.label)}).</p>
+          <p class="rc-lead">${lead} Below, this rank is compared with each college's closing rank (${esc(ctx.label)}).${ctx.ml ? ` Each college also shows the <b>machine-learning prediction for ${F.target_year}</b> (gradient boosting model): your ML rank is about <b>${fmt(ctx.ml.rank)}</b>.` : ""}</p>
           <details class="how"><summary>How this rank was calculated</summary>
           <p><b>Rank = number of candidates in the merit list with a higher percentage than you + 1.</b> DTE's merit list gives every candidate's percentage and rank (only these two numbers are kept, no names). The list of the same year and round is used${e.exact ? "" : `; ${where} has none, so your position in the latest list (${src}) is multiplied by ${fmt(S)}`}.${e.ties > 1 ? ` ${e.ties} candidates have ${e.pct}%, so they share ranks ${fmt(e.lo)}–${fmt(e.hi)}.` : ""}</p>
           <div class="merit-wrap"><table class="merit-tbl"><thead><tr><th>${e.pct}% in each merit list</th><th class="num">Candidates</th><th class="num">Your rank</th><th class="num">Position</th></tr></thead><tbody>${rows}</tbody></table></div>
@@ -685,6 +708,7 @@
         r = historical(me, rd, choice);
       }
       ctx = { mode: kind, rd, choice, est, rank0: rank, ...r };
+      ctx.ml = kind === "hist" ? attachMl(r.list, me) : null;
       results = r.list;
       filter = "all"; shown = PAGE; trend = "all";
       renderResults(me);
@@ -935,7 +959,7 @@
             <div class="meta"><span>${esc(c.city ?? "–")}</span>${sector(c.type) ? `<span class="sector ${sector(c.type)}">${sector(c.type) === "gov" ? "Government" : "Private"}</span>` : ""}${tierTag(p.c)}<span>Pool: ${esc(poolLabel(p))}${p.d ? " · " + esc(p.d) : ""}</span>${fee}</div>
           </div>
           <div class="ranks">${ranks}${badge(p.band)}${addBtn(p.c)}${p.lastBand && p.lastBand !== p.band ? `<span class="was" title="Label from last year's actual cut-off (Rank Predictor)">Last year: ${BANDS[p.lastBand].label}</span>` : ""}</div>
-          ${explain(p, ctx)}
+          ${explain(p, ctx)}${p.kind !== "ml" ? mlLine(p) : ""}
           ${p.kind === "ml" && p.band !== "open" ? (() => {
             const max = Math.max(p.hi, me.rank) * 1.06, at = (v) => (Math.min(v, max) / max * 100).toFixed(1);
             return `<div class="fc-bar" role="img" aria-label="Likely cut-off range ${fmt(p.lo)} to ${fmt(p.hi)}, predicted ${fmt(p.cl)}, your rank ${fmt(me.rank)}">
@@ -970,14 +994,41 @@
   if (F && F.train_years) document.querySelectorAll(".ml-years").forEach((e) => { e.textContent = `${F.train_years[0]}–${F.train_years[1]}`; });
   const predictors = { rank: makePredictor("hist", "h-") };
 
+  /* Home page: the ML rank and the normal (merit-list) rank for a percentage, on the latest Round 1 list. */
+  function homeMlRank(pct) {
+    if (!MLR || !MERIT.length) return null;
+    const L = rpSource(yearsFor("R1")[0], "R1"), real = rankInList(L, pct);
+    return { L, ml: Math.max(1, Math.round(1 + mlPos(pct) * L.n)), rp: real.below ? null : real.rank };
+  }
+  /* Home page: machine-learning section (numbers from the data file) and its small two-prediction demo. */
+  if ($("hm-form")) {
+    if (MLR) { $("hm-cand").textContent = fmt(MLR.candidates); $("hm-models").textContent = MLR.results.filter((r) => r.ml).length; }
+    $("hm-rows").textContent = fmt(D.rows.length);
+    if (F) { $("hm-year").textContent = F.target_year; $("hm-pools").textContent = fmt(F.pools.length); }
+    const hIn = $("hm-pct");
+    hIn.addEventListener("input", () => {
+      const p = parseFloat(hIn.value), m = p >= 0 && p <= 100 ? homeMlRank(p) : null;
+      $("hm-ml").textContent = m ? "~" + fmt(m.ml) : "–";
+      $("hm-rp").textContent = m ? (m.rp ? fmt(m.rp) : `after ${fmt(m.L.n)}`) : "–";
+      $("hm-note").textContent = m ? `${p}% on the ${meritName(m.L)} merit list (${fmt(m.L.n)} candidates).` : "Both ranks are on the latest official merit list.";
+    });
+    $("hm-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const p = parseFloat(hIn.value);
+      if (!(p >= 0 && p <= 100)) { $("hm-note").textContent = "Enter a percentage between 0 and 100."; hIn.focus(); return; }
+      location.hash = "#/ml";
+      if ($("mlr-pct")) { $("mlr-pct").value = hIn.value; $("mlr-form").requestSubmit(); }
+    });
+  }
+
   /* Home page: type a percentage, see the predicted rank at once, then open the full result. */
   if ($("quick-form") && PRED_LISTS.length) {
     const qIn = $("quick-pct"), qOut = $("quick-out"), y0 = yearsFor("R1")[0], qDefault = qOut.innerHTML;
     qIn.addEventListener("input", () => {
       const p = parseFloat(qIn.value);
       if (!(p >= 0 && p <= 100)) { qOut.innerHTML = qDefault; return; }
-      const r = predictorRank(p, y0, "R1");
-      qOut.innerHTML = `${p}% → rank <b>${r.below ? "&gt; " : r.exact ? "" : "~"}${fmt(r.below ? r.scale : r.rank)}</b> of ${fmt(r.scale)} in the official merit list. Press the button to see your colleges.`;
+      const r = predictorRank(p, y0, "R1"), m = homeMlRank(p);
+      qOut.innerHTML = `<div class="qc-pair"><span class="qc-rp">Normal rank <b>${r.below ? "&gt; " : r.exact ? "" : "~"}${fmt(r.below ? r.scale : r.rank)}</b></span>${m ? `<span class="qc-ml">ML rank <b>~${fmt(m.ml)}</b></span>` : ""}</div><small>${p}% on the official merit list of ${fmt(r.scale)} candidates. Press the button to see your colleges.</small>`;
     });
     $("quick-form").addEventListener("submit", (e) => {
       e.preventDefault();
@@ -1550,7 +1601,7 @@
     $("p-list").innerHTML = eligNote(me) + `
       <div class="panel-card pl-card print-area">
         <div class="pl-head">
-          <div><h2>My choice list</h2><span class="muted print-only">MCA College Predictor · ${esc(me.cat)} · ${GENDER[me.gen === "F" ? "F" : "M"]} · ${me.mp ? "MP domicile" : "other state"}${me.pct != null ? ` · ${me.pct}%` : ""}</span></div>
+          <div><h2>My choice list</h2><span class="muted print-only">MP-DTE College Predictor · ${esc(me.cat)} · ${GENDER[me.gen === "F" ? "F" : "M"]} · ${me.mp ? "MP domicile" : "other state"}${me.pct != null ? ` · ${me.pct}%` : ""}</span></div>
           <div class="pl-tools no-print">
             <button type="button" class="btn sm" data-sort-list>Sort: most competitive first</button>
             <button type="button" class="btn sm" data-cmp-list>Compare first 3</button>
@@ -1671,7 +1722,7 @@
     document.querySelectorAll("#nav a").forEach((a) => {
       if (a.dataset.page === name) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
-    document.title = name === "home" ? "MCA College Predictor · Madhya Pradesh" : `${PAGES[name]} · MCA College Predictor`;
+    document.title = name === "home" ? "MP-DTE College Predictor · MCA, Madhya Pradesh" : `${PAGES[name]} · MP-DTE College Predictor`;
     window.scrollTo(0, 0);
   }
   function route() {
@@ -1723,7 +1774,7 @@
     box.innerHTML = `
       <div class="mlr-try panel-card">
         <h3>Try the ML model</h3>
-        <p class="fine" style="margin:0 0 10px">Enter your details to see the ML model's rank and the colleges for it, next to the Rank Predictor's rank and its colleges.</p>
+        <p class="fine" style="margin:0 0 10px">Enter your details to see your rank and colleges predicted by the ML model, together with the normal prediction of the Rank Predictor.</p>
         <form id="mlr-form" class="mlr-form" novalidate autocomplete="off">
           <label class="field"><span>Graduation %</span><span class="input-suffix"><input class="input" id="mlr-pct" type="number" min="0" max="100" step="0.01" inputmode="decimal" placeholder="e.g. 72.50"><i>%</i></span></label>
           <label class="field"><span>Category</span><select class="select" id="mlr-cat"><option>UR</option><option>OBC</option><option>SC</option><option>ST</option><option>EWS</option></select></label>
@@ -1734,27 +1785,28 @@
         <div id="mlr-out" aria-live="polite"></div>
       </div>
 
-      <section class="mla-verdict" aria-labelledby="mlr-v">
-        <span class="mla-kicker">Result</span>
-        <h2 id="mlr-v">The Rank Predictor gives a better result than the ML model</h2>
-        <p>Both find the rank from the graduation percentage. On last year's merit lists the <b>Rank Predictor</b> gives the exact rank (error <b>0</b>); the <b>ML model</b>, trained on the ${PRED_LISTS.length} merit lists (${esc(listsTxt)}), is off by about <b>${Math.round(ly1.ml_mae)} ranks</b>. So the website uses the Rank Predictor.</p>
-        <div class="mla-stats">
-          ${LY.map((x) => `<div><b>0 <small>vs</small> ${x.ml_mae}</b><span>rank error on the ${esc(x.list)} merit list: Rank Predictor vs ML model</span></div>`).join("")}
-        </div>
-      </section>
-
-      <div class="rule-grid mla-why">
-        <article class="rule-card"><div class="rule-head"><span class="rule-icon" aria-hidden="true"><svg class="ic"><use href="#i-check"/></svg></span><h3>How the ML model was tested</h3></div><ul>
-          <li><b>Data:</b> ${fmt(MLR.candidates)} candidates from the ${PRED_LISTS.length} merit lists (${esc(listsTxt)}), percentage and rank only.</li>
-          <li><b>Training:</b> ${nML} models learnt percentage → position in the list; the best was ${esc(best.model.toLowerCase())}.</li>
-          <li><b>Test 1:</b> each list was hidden in turn and predicted from the other two: off by about ${Math.round(best.mae_ranks)} ranks.</li>
-          <li><b>Test 2:</b> the model's rank was checked against the real rank in last year's lists: off by ${LY.map((x) => `${x.ml_mae} (${esc(x.list)})`).join(" and ")} ranks.</li>
-        </ul></article>
-        <article class="rule-card"><div class="rule-head"><span class="rule-icon" aria-hidden="true"><svg class="ic"><use href="#i-info"/></svg></span><h3>Why the ML model is not exact</h3></div><ul>
-          <li><b>Little data:</b> merit lists exist for only ${PRED_LISTS.length} rounds.</li>
-          <li><b>Every list is different:</b> the number of candidates and their percentages change every round; the model learns an average of the lists.</li>
-          <li><b>Rank depends on other students:</b> it is set by how many candidates scored more, which only the official list knows.</li>
-        </ul></article>
+      <div class="ml-useful">
+        <section class="panel-card ml-chart" aria-labelledby="mlc-h">
+          <h3 id="mlc-h">Percentage → rank chart</h3>
+          <p class="fine">Your rank at each percentage on the ${meritName(Lr1)} merit list (${fmt(Lr1.n)} candidates).</p>
+          <div class="table-wrap plain"><table class="merit-tbl ml-chart-tbl">
+            <thead><tr><th>Percentage</th><th class="num">ML rank</th><th class="num">Normal rank</th><th class="ml-bar-h">Position in the list</th></tr></thead>
+            <tbody>${[95, 90, 85, 80, 75, 70, 65, 60, 55, 50].map((p) => {
+              const ml = Math.max(1, Math.round(1 + mlPos(p) * Lr1.n)), r = rankInList(Lr1, p);
+              const w = Math.min(100, ml / Lr1.n * 100);
+              return `<tr><td><b>${p}%</b></td><td class="num ml-num">~${fmt(ml)}</td><td class="num">${r.below ? `after ${fmt(Lr1.n)}` : fmt(r.rank)}</td><td><span class="ml-bar"><i style="width:${w.toFixed(1)}%"></i></span><small>top ${Math.max(1, Math.round(w))}%</small></td></tr>`;
+            }).join("")}</tbody>
+          </table></div>
+        </section>
+        <section class="panel-card ml-next" aria-labelledby="mln-h">
+          <h3 id="mln-h">Next steps</h3>
+          <ol class="ml-steps">
+            <li><b>Add colleges to your list</b><span>Press “+ Add to list” on the colleges you like.</span><a class="btn sm" href="#/planner">Open Choice Planner</a></li>
+            <li><b>Check fees and seats</b><span>Click a college name for fees, seats and ten years of cut-offs.</span><a class="btn sm" href="#/colleges">Browse colleges</a></li>
+            <li><b>Check your eligibility</b><span>Minimum marks, reservation and domicile rules for MCA 2026-27.</span><a class="btn sm" href="#/rules">Admission rules</a></li>
+            <li><b>See all filters</b><span>Round, year, Government / Private and city filters for your rank.</span><a class="btn sm" href="#/rank">Rank Predictor</a></li>
+          </ol>
+        </section>
       </div>`;
     $("mlr-form").addEventListener("submit", (e) => {
       e.preventDefault();
@@ -1775,16 +1827,16 @@
       const mlLo = Math.max(1, ml - p90), mlHi = ml + p90, last = scaleOf(y0, "R1");
       const keep = levelKeep([...byMl.values()], ml, last);
       const cities = [...new Set(ids.map((c) => college[c].city).filter(Boolean))].sort();
-      mlState = { byMl, byRp, ids, keep, ml, mlLo, mlHi };
-      out.innerHTML = `<div class="mlr-res">
-          <div class="main"><span>ML model</span><b>~${fmt(ml)}</b></div>
-          <div><span>Likely ML range (90%)</span><b>${fmt(mlLo)}–${fmt(mlHi)}</b></div>
-          <div><span>Rank Predictor (official list)</span><b>${real.below ? `after ${fmt(S)}` : fmt(rpRank)}</b></div>
-          <div><span>Difference</span><b>${real.below ? "–" : `${fmt(Math.abs(ml - rpRank))} ranks`}</b></div>
+      // ML forecast of next year's closing ranks (gradient boosting) for this student
+      const fc = F ? new Map(machineLearning({ ...base, rank: Math.max(1, Math.round(mlPos(pct) * F.scale_assumed)) }).list.map((p) => [p.c, p])) : new Map();
+      mlState = { byMl, byRp, ids, keep, ml, mlLo, mlHi, fc };
+      out.innerHTML = `<div class="mlr-res two">
+          <div class="main"><span>ML prediction: your rank</span><b>~${fmt(ml)}</b></div>
+          <div class="main rp"><span>Normal prediction (Rank Predictor)</span><b>${real.below ? `after ${fmt(S)}` : fmt(rpRank)}</b></div>
         </div>
-        <p class="fine">Both on the ${meritName(Lr1)} merit list (${fmt(S)} candidates). The Rank Predictor's rank is the real rank printed in that list. On last year's lists 90% of the ML model's ranks were within ${fmt(p90)} of the real rank, hence the likely range.${pct < 50 ? " Below 50% you are not eligible for MCA (45% for MP SC/ST/OBC)." : ""}</p>
-        <h4 class="mla-h">Colleges for your ML rank (${y0} ${ROUND.R1} closing ranks)</h4>
-        <p class="summary">Within the cut-off or open seats: <b>${nMl}</b> colleges with the ML rank, <b>${nRp}</b> with the real rank. The label is different at <b>${diff}</b> college${diff === 1 ? "" : "s"}${diff ? " (highlighted)" : ""}.</p>
+        <p class="fine">Both on the ${meritName(Lr1)} merit list (${fmt(S)} candidates).${pct < 50 ? " Below 50% you are not eligible for MCA (45% for MP SC/ST/OBC)." : ""}</p>
+        <h4 class="mla-h">Your colleges: ML prediction and normal prediction (${y0} ${ROUND.R1} closing ranks)</h4>
+        <p class="summary">Colleges within the cut-off or with open seats: <b>${nMl}</b> by the ML prediction, <b>${nRp}</b> by the normal prediction.</p>
         <div class="results-bar"><div class="right">
           <select class="select" id="mlr-level" aria-label="Which colleges"><option value="level">Good colleges for my rank</option><option value="all">All colleges</option></select>
           <select class="select" id="mlr-pref" aria-label="College preference"><option value="">Govt + private</option><option value="gov-first">Government first</option><option value="pvt-first">Private first</option><option value="gov">Government only</option><option value="pvt">Private only</option></select>
@@ -1794,14 +1846,14 @@
         </div></div>
         <p class="level-note" id="mlr-note" hidden></p>
         <div id="mlr-list"></div>
-        <p class="fine">Click a college for its fees, seats and ten years of cut-offs. <b>Sure</b> = you get the seat even if your real rank is at the worse end of the ML range. For the exact list from the official merit list, use the <a href="#/rank">Rank Predictor</a>.</p>`;
+        <p class="fine">Click a college for its fees, seats and ten years of cut-offs. For more filters on the normal prediction, use the <a href="#/rank">Rank Predictor</a>.</p>`;
       mlDraw();
     });
     let mlState = null;
     const sure = (p, lo, hi) => p.band === "open" ? "Sure" : p.cl >= hi ? "Sure" : p.cl >= lo ? "Depends on real rank" : "Unlikely";
     function mlDraw() {
       if (!mlState) return;
-      const { byMl, byRp, ids, keep, mlLo, mlHi } = mlState;
+      const { byMl, byRp, ids, keep, fc } = mlState;
       const lvl = $("mlr-level").value === "level", pref = $("mlr-pref").value, city = $("mlr-city").value, sort = $("mlr-sort").value;
       const order = { safe: 0, likely: 0, open: 0, reach: 1, unlikely: 2 }, sureO = { safe: 0, likely: 1, open: 2, reach: 3, unlikely: 4 };
       const sec = (c) => sector(college[c].type);
@@ -1822,11 +1874,11 @@
       note.hidden = !lvl || !hidden;
       if (lvl && hidden) note.innerHTML = `Showing the <b>${pool.length}</b> best colleges for your rank. <b>${hidden}</b> weaker colleges that admit much lower ranks than yours are hidden. <button type="button" class="linklike" data-mlr-all>Show all colleges</button>`;
       $("mlr-list").innerHTML = list.length ? `<div class="table-wrap plain"><table class="merit-tbl mlr-cols">
-          <thead><tr><th>College</th><th class="num">Closing rank</th><th>With ML rank</th><th>ML range</th><th>With real rank</th><th></th></tr></thead>
-          <tbody>${list.map((c) => { const m = byMl.get(c), r = byRp.get(c), k = sec(c), sr = sure(m, mlLo, mlHi);
-            return `<tr${m.band !== r.band ? ' class="hl"' : ""}><td class="wrap"><button type="button" class="r-name" data-open="${esc(c)}">${esc(college[c].name)}</button>
+          <thead><tr><th>College</th><th class="num">Closing rank</th><th>ML prediction</th><th>Normal prediction</th>${F ? `<th class="num">${F.target_year} forecast (ML)</th>` : ""}<th></th></tr></thead>
+          <tbody>${list.map((c) => { const m = byMl.get(c), r = byRp.get(c), k = sec(c);
+            return `<tr><td class="wrap"><button type="button" class="r-name" data-open="${esc(c)}">${esc(college[c].name)}</button>
               <div class="mlr-meta">${esc(college[c].city ?? "")}${k ? ` · <span class="sector ${k}">${k === "gov" ? "Government" : "Private"}</span>` : ""}${tierOf(c) ? ` · ${tierTag(c)}` : ""} · ${esc(poolLabel(m))}</div></td>
-              <td class="num">${fmt(m.cl)}</td><td>${badge(m.band)}</td><td><span class="mlr-sure ${sr === "Sure" ? "ok" : sr === "Unlikely" ? "no" : "mid"}">${sr}</span></td><td>${badge(r.band)}</td><td>${addBtn(c)}</td></tr>`; }).join("")}</tbody>
+              <td class="num">${fmt(m.cl)}</td><td>${badge(m.band)}</td><td>${badge(r.band)}</td>${F ? `<td class="num">${(() => { const f = fc.get(c); return f ? `<b class="ml-num">~${fmt(f.cl)}</b><small class="ml-ch">${f.band === "open" ? "open seats" : `seat chance ${f.chance}%`}</small>` : "–"; })()}</td>` : ""}<td>${addBtn(c)}</td></tr>`; }).join("")}</tbody>
         </table></div>${total > list.length ? `<button class="btn more" type="button" data-mlr-full>Showing top ${list.length} of ${total} · See full list</button>` : ""}` : `<div class="empty">No colleges match these choices.</div>`;
     }
     box.addEventListener("change", (e) => { if (/^mlr-(level|pref|city|sort|count)$/.test(e.target.id)) mlDraw(); });
